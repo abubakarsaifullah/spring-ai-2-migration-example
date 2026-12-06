@@ -1,0 +1,73 @@
+spring:
+  application:
+    name: spring-ai-2-migration-example
+  ai:
+    # Provider selection. Both the OpenAI and Ollama starters are on the classpath,
+    # and this property decides which chat auto-configuration activates.
+    # Default profile  -> OpenAI (hosted).
+    # "ollama" profile -> Ollama (local). Run with --spring.profiles.active=ollama
+    # Without it, both chat models are created and ChatClient.Builder cannot choose.
+    model:
+      chat: openai
+    openai:
+      api-key: ${OPENAI_API_KEY}
+      chat:
+        # Pin the model: the default changed between 1.1.x and 2.x.
+        model: ${OPENAI_CHAT_MODEL:gpt-4.1-mini}
+        temperature: 0.1
+    chat:
+      client:
+        tool-calling:
+          # The 2.x default, written down so the behaviour is visible in review:
+          # ChatClient registers ToolCallingAdvisor and runs the tool loop.
+          enabled: true
+    tools:
+      resolution:
+        fallback:
+          # The 2.0.1 default: only tools attached to the request can execute.
+          enabled: false
+      limits:
+        # Tighter than the 40-per-tool / 150-total defaults introduced in 2.0.1.
+        max-calls-per-tool-default: 3
+        max-total-tool-calls: 6
+        on-limit-exceeded: throw
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  error:
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+---
+# Local model through Ollama. No API key and no outbound network call.
+# The conversation endpoint relies on tool calling, so the model must support it.
+# llama3.1 does; many smaller models do not. Pull it once before starting:
+#   ollama pull llama3.1
+spring:
+  config:
+    activate:
+      on-profile: ollama
+  ai:
+    model:
+      chat: ollama
+    # The OpenAI chat auto-configuration is inactive on this profile, so no key is needed.
+    # This placeholder only stops the unresolved ${OPENAI_API_KEY} reference above
+    # from failing startup when the variable is not set at all.
+    openai:
+      api-key: not-used-on-the-ollama-profile
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: ${OLLAMA_CHAT_MODEL:llama3.1}
+        temperature: 0.1
+      init:
+        # Keep startup predictable: fail with a clear Ollama error if the model is
+        # missing rather than silently downloading gigabytes on first request.
+        pull-model-strategy: never

@@ -1,0 +1,8 @@
+package com.example.aimigration.assistant;
+
+public class InvalidModelOutputException extends RuntimeException {
+
+    public InvalidModelOutputException(String message) {
+        super(message);
+    }
+}
